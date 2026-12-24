@@ -1,0 +1,80 @@
+name: Maintain AUR Packages
+
+on:
+  schedule:
+    # 00:00 UTC = 09:00 Asia/Tokyo (daily)
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+    inputs:
+      package:
+        description: 'Package to check/update'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - dsh-tauri-desktop-appimage
+          - simpleems
+          - opalx
+      dry_run:
+        description: 'Build-test only without pushing to AUR'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: aur-maintain
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  maintain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AUR SSH key
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${AUR_SSH_PRIVATE_KEY}" ]]; then
+            echo "::error::Missing AUR_SSH_PRIVATE_KEY repository secret. Add it in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${AUR_SSH_PRIVATE_KEY}" > ~/.ssh/aur_ed25519
+          chmod 600 ~/.ssh/aur_ed25519
+          cat >> ~/.ssh/known_hosts <<'EOF'
+          aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN
+          EOF
+          chmod 644 ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<'EOF'
+          Host aur.archlinux.org
+            User aur
+            IdentityFile ~/.ssh/aur_ed25519
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+          EOF
+          chmod 600 ~/.ssh/config
+
+      - name: Check updates, build-test in Arch Linux container, and push to AUR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          INPUT_PACKAGE: ${{ inputs.package || 'all' }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          set -euo pipefail
+          ARGS=(--package "${INPUT_PACKAGE}")
+          if [[ "${INPUT_DRY_RUN}" == "true" ]]; then
+            ARGS+=(--dry-run)
+          fi
+          python3 scripts/maintain_aur.py "${ARGS[@]}"
