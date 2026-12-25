@@ -12,7 +12,7 @@ Automated daily maintenance for `YoungCrescent`'s AUR packages using GitHub Acti
 
 ## Schedule & Verification Gate
 
-- **Schedule**: Daily at **09:00 Asia/Tokyo** (`00:00 UTC`, `cron: '0 0 * * *'`).
+- **Schedule**: Twice daily at **09:23 and 21:23 Asia/Tokyo** (`00:23` and `12:23 UTC`, `cron: '23 0,12 * * *'`, off-peak minutes to avoid GitHub Actions' congested `00:00 UTC` slot).
 - **Build Gate**: Every updated `PKGBUILD` is build-tested inside an ephemeral `archlinux:base-devel` Docker container (`makepkg -s --noconfirm` + `makepkg --printsrcinfo` + informational `namcap`).
 - **Safe Push**: Only pushed to `ssh://aur@aur.archlinux.org/<pkg>.git` (`master`) when the build succeeds, `.SRCINFO` matches `PKGBUILD`, and the working tree contains no stray build artifacts.
 - **Failure Reporting**: If an update or build fails (for example, a broken patch or missing `uv.lock`), nothing is pushed and a deduplicated GitHub Issue (`[AUR Auto-Maintain] Failed to update <pkg> to <ver>`) is opened automatically.
